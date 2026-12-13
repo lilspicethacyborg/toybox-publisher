@@ -1,0 +1,48 @@
+name: stats
+on:
+  schedule:
+    - cron: '41 10 * * *'    # once a day, before the first slot in New York
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sweep
+  cancel-in-progress: false
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the numbers
+        run: python3 -u publish.py stats
+        env:
+          IG_TOKEN_DEAD_SIMPLE: ${{ secrets.IG_TOKEN_DEAD_SIMPLE }}
+          IG_TOKEN_DO_NOT_ANSWER: ${{ secrets.IG_TOKEN_DO_NOT_ANSWER }}
+          IG_TOKEN_HERO_COMPLAINTS: ${{ secrets.IG_TOKEN_HERO_COMPLAINTS }}
+          IG_TOKEN_LOST_LIGHTS: ${{ secrets.IG_TOKEN_LOST_LIGHTS }}
+          IG_TOKEN_PEOPLE_DID_THAT: ${{ secrets.IG_TOKEN_PEOPLE_DID_THAT }}
+          IG_TOKEN_ROLL_FOR_IT: ${{ secrets.IG_TOKEN_ROLL_FOR_IT }}
+          IG_TOKEN_SMALL_CHANGE: ${{ secrets.IG_TOKEN_SMALL_CHANGE }}
+          IG_TOKEN_THE_LONG_WAY_DOWN: ${{ secrets.IG_TOKEN_THE_LONG_WAY_DOWN }}
+          IG_TOKEN_WORD_HOARD: ${{ secrets.IG_TOKEN_WORD_HOARD }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_TOKEN_DEAD_SIMPLE: ${{ secrets.YT_TOKEN_DEAD_SIMPLE }}
+          YT_TOKEN_DO_NOT_ANSWER: ${{ secrets.YT_TOKEN_DO_NOT_ANSWER }}
+          YT_TOKEN_HERO_COMPLAINTS: ${{ secrets.YT_TOKEN_HERO_COMPLAINTS }}
+          YT_TOKEN_LOST_LIGHTS: ${{ secrets.YT_TOKEN_LOST_LIGHTS }}
+          YT_TOKEN_PEOPLE_DID_THAT: ${{ secrets.YT_TOKEN_PEOPLE_DID_THAT }}
+          YT_TOKEN_ROLL_FOR_IT: ${{ secrets.YT_TOKEN_ROLL_FOR_IT }}
+          YT_TOKEN_SMALL_CHANGE: ${{ secrets.YT_TOKEN_SMALL_CHANGE }}
+          YT_TOKEN_THE_LONG_WAY_DOWN: ${{ secrets.YT_TOKEN_THE_LONG_WAY_DOWN }}
+          YT_TOKEN_WORD_HOARD: ${{ secrets.YT_TOKEN_WORD_HOARD }}
+      - name: Redraw the calendar and save both
+        if: always()
+        run: |
+          git config user.name toybox-publisher
+          git config user.email toybox-publisher@users.noreply.github.com
+          python3 publish.py calendar
+          git add calendar.html
+          if [ -f stats.json ]; then git add stats.json; fi
+          git diff --cached --quiet || (git commit -m 'numbers' && git pull --rebase && git push)

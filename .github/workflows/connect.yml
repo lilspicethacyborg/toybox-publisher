@@ -1,0 +1,33 @@
+name: Connect a YouTube channel
+on:
+  workflow_dispatch:
+    inputs:
+      show:
+        description: The show whose channel you are connecting
+        required: true
+        type: choice
+        options:
+          - dead-simple
+          - do-not-answer
+          - hero-complaints
+          - lost-lights
+          - people-did-that
+          - roll-for-it
+          - small-change
+          - the-long-way-down
+          - word-hoard
+permissions:
+  contents: read
+jobs:
+  connect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show the code and wait for it to be typed at google.com/device
+        run: python3 -u publish.py connect --brand "$SHOW"
+        env:
+          SHOW: ${{ inputs.show }}
+          GH_TOKEN: ${{ secrets.SECRETS_WRITER }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}

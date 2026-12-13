@@ -1,0 +1,25 @@
+name: refresh
+on:
+  schedule:
+    - cron: '23 9 * * 1'     # Mondays; a token lasts 60 days, so eight chances before it lapses
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Renew every Instagram token
+        run: python3 publish.py refresh
+        env:
+          GH_TOKEN: ${{ secrets.SECRETS_WRITER }}
+          IG_TOKEN_DEAD_SIMPLE: ${{ secrets.IG_TOKEN_DEAD_SIMPLE }}
+          IG_TOKEN_DO_NOT_ANSWER: ${{ secrets.IG_TOKEN_DO_NOT_ANSWER }}
+          IG_TOKEN_HERO_COMPLAINTS: ${{ secrets.IG_TOKEN_HERO_COMPLAINTS }}
+          IG_TOKEN_LOST_LIGHTS: ${{ secrets.IG_TOKEN_LOST_LIGHTS }}
+          IG_TOKEN_PEOPLE_DID_THAT: ${{ secrets.IG_TOKEN_PEOPLE_DID_THAT }}
+          IG_TOKEN_ROLL_FOR_IT: ${{ secrets.IG_TOKEN_ROLL_FOR_IT }}
+          IG_TOKEN_SMALL_CHANGE: ${{ secrets.IG_TOKEN_SMALL_CHANGE }}
+          IG_TOKEN_THE_LONG_WAY_DOWN: ${{ secrets.IG_TOKEN_THE_LONG_WAY_DOWN }}
+          IG_TOKEN_WORD_HOARD: ${{ secrets.IG_TOKEN_WORD_HOARD }}
