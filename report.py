@@ -31,11 +31,11 @@ def instagram_numbers(q, ledger, env, http, log=print):
         insights = True
         try:
             for pid, media in items:
-                got = http.call("GET", "/%s" % media, token, {"fields": "like_count,comments_count"})
+                got = http.call("GET", "/%s" % media, token, {"fields": "like_count,comments_count"}, base=http.base_for(token))
                 n = {"likes": int(got.get("like_count") or 0), "comments": int(got.get("comments_count") or 0)}
                 if insights:
                     try:
-                        for m in http.call("GET", "/%s/insights" % media, token, {"metric": "views,reach,shares,saved"}).get("data", []):
+                        for m in http.call("GET", "/%s/insights" % media, token, {"metric": "views,reach,shares,saved"}, base=http.base_for(token)).get("data", []):
                             n[m["name"]] = int((m.get("values") or [{}])[0].get("value") or 0)
                     except Exception as e:
                         if getattr(e, "code", None) in (190, "NETWORK") or (getattr(e, "status", None) or 0) >= 500:

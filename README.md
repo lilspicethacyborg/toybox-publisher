@@ -19,7 +19,7 @@ what goes into the `toybox-publisher` repository.
 | `.github/workflows/stats.yml` | Reads the numbers once a day and redraws the calendar |
 | `.github/workflows/refresh.yml` | Renews every Instagram token on Mondays |
 | `.github/workflows/connect.yml` | "Connect a YouTube channel": shows a code to type at google.com/device |
-| `tests/` | 82 tests against a stand-in Instagram server and a stand-in Google server |
+| `tests/` | 93 tests against a stand-in Instagram server and a stand-in Google server |
 
 ## The rules it keeps
 
@@ -34,6 +34,22 @@ what goes into the `toybox-publisher` repository.
 - Tokens ride in the Authorization header. They are never printed, logged or written to a file.
 - A run that needs a person exits 1, so the run shows red on GitHub and GitHub emails the owner.
 - Reading numbers and drawing the calendar change nothing on any account.
+
+## Two kinds of Instagram key
+
+Meta hands out two kinds, and the publisher takes either. It tells them apart by how the key begins.
+
+| | Instagram Login | Unified Login |
+| --- | --- | --- |
+| Offered to | Apps that already had it | Apps made recently |
+| Key begins | `IG` | anything else, usually `EAA` |
+| Used at | `graph.instagram.com` | `graph.facebook.com` |
+| Covers | One account | Every account the business portfolio shared with it |
+| Lasts | 60 days, renewed on Mondays by `refresh` | Until it is revoked; `refresh` leaves it alone |
+
+With a Unified Login key the publisher asks which accounts the key covers and posts only to the one whose name matches
+`queue.json`. The same key may be saved under several secret names. If the list of accounts cannot be read, the builder's
+`--ig-id brand=<id>` writes the account's id into the queue; the name is still checked.
 
 ## YouTube
 

@@ -29,6 +29,7 @@ def write(path, thing):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(thing, f)
 TOKENS = {"small-change": "IGAAtoken-small-SECRET", "dead-simple": "IGAAtoken-dead-SECRET"}
+PORTFOLIO = "EAAportfolio-key-SECRET"            # a Unified Login key: one system user for the whole business portfolio
 
 
 class FakeInstagram:
@@ -41,18 +42,35 @@ class FakeInstagram:
         self.create_error = None            # (http status, code, message), used once
         self.n = 0
         self.numbers, self.insights_ok = {}, True       # media id -> {"likes", "comments", "insights": {...}}
+        self.portfolio = {PORTFOLIO: ["1001", "1002"]}  # Unified Login: which accounts each system-user key covers
+        self.names, self.list_names = {"1001": "smallchangetavern", "1002": "deadsimpleshow"}, True
 
     def handle(self, method, path, params, auth):
         self.calls.append((method, path, params, auth))
         if path == "/refresh_access_token":
             return 200, {"access_token": params["access_token"] + "-renewed", "token_type": "bearer", "expires_in": 5184000}
         token = (auth or "").replace("Bearer ", "")
-        if token not in self.users or token in self.expired:
+        facebook = path.startswith("/fb/")              # the stand-in for graph.facebook.com lives under /fb
+        path = path[3:] if facebook else path
+        book = self.portfolio if facebook else self.users
+        if token not in book or token in self.expired:  # each host only knows its own kind of key
             return 400, {"error": {"code": 190, "type": "OAuthException", "message": "Error validating access token: Session has expired. token=" + token}}
-        uid, name = self.users[token]
         parts = path.strip("/").split("/")[1:]          # drop the version
-        if parts == ["me"]:
-            return 200, {"user_id": uid, "username": name}
+        if facebook:
+            covered = self.portfolio[token]
+            if parts == ["me"]:
+                return 200, {"id": "9001", "name": "Toybox system user"}
+            if parts == ["me", "assigned_instagram_accounts"]:
+                return 200, {"data": [dict({"id": i}, **({"username": self.names[i]} if self.list_names else {})) for i in covered]}
+            if not parts or parts[0] not in covered and parts[0] not in self.containers and not any(parts[0] == m["id"] for u in covered for m in self.media[u]):
+                return 400, {"error": {"code": 100, "message": "Unsupported get request. Object does not exist or is not shared with this key"}}
+            if len(parts) == 1 and parts[0] in covered:
+                return 200, {"id": parts[0], "username": self.names[parts[0]]}
+            uid = parts[0] if parts[0] in covered else None
+        else:
+            uid, name = self.users[token]
+            if parts == ["me"]:
+                return 200, {"user_id": uid, "username": name}
         if parts == [uid, "media"] and method == "GET":
             return 200, {"data": self.media[uid]}
         if parts == [uid, "media"] and method == "POST":
@@ -128,7 +146,7 @@ class StandIn(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.addCleanup(self.server.server_close)
         self.root = "http://127.0.0.1:%d" % self.server.server_port
-        self.http = publish.Http(base=self.root + "/v26.0", timeout=5)
+        self.http = publish.Http(base=self.root + "/v26.0", timeout=5, fb_base=self.root + "/fb/v26.0")
         self.env = {"IG_TOKEN_SMALL_CHANGE": TOKENS["small-change"], "IG_TOKEN_DEAD_SIMPLE": TOKENS["dead-simple"]}
         self.ledger = {"posts": {}, "accounts": {}}
         self.log = []

@@ -10,7 +10,9 @@
     python3 publish.py calendar         # write calendar.html: every show by day, and the numbers
 
 Standard library only. Tokens come from environment variables named in queue.json and are never printed,
-logged or written to a file here. Instagram's API: Instagram Login, graph.instagram.com, v26.0 (checked 7 Dec 2026).
+logged or written to a file here. Instagram's API: Instagram Login, graph.instagram.com, v26.0 (checked 7 Dec 2026),
+and Unified Login, graph.facebook.com, for apps made after Meta stopped offering Instagram Login to new apps
+(added 13 Dec 2026). The key itself says which: one that begins IG is Instagram Login.
 YouTube lives in youtube.py and stays off until queue.json switches it on; numbers and the calendar live in report.py.
 """
 import argparse
@@ -31,7 +33,8 @@ sys.path.insert(0, HERE)
 import report  # noqa: E402
 import youtube  # noqa: E402
 
-API = "https://graph.instagram.com/v26.0"
+API = "https://graph.instagram.com/v26.0"            # Instagram Login: one token per account, begins IG, lasts 60 days
+FB_API = "https://graph.facebook.com/v26.0"          # Unified Login: a business portfolio's system-user token
 REFRESH = "https://graph.instagram.com/refresh_access_token"
 CAPTION_MAX, TAGS_MAX = 2200, 30
 TOKEN_ERRORS = {190}                       # OAuthException: expired, revoked or malformed
@@ -46,6 +49,10 @@ class ApiError(Exception):
         self.code, self.status = code, status
 
 
+def unified(token):
+    return not str(token).startswith("IG")
+
+
 def scrub(text, secrets):
     """No token ever reaches a log line: every secret value is cut out of the text."""
     text = re.sub(r"access_token=[^&\s\"']+", "access_token=***", str(text))
@@ -58,9 +65,15 @@ def scrub(text, secrets):
 class Http:
     """One call to the API. The token rides in the Authorization header, never in the address."""
 
-    def __init__(self, base=None, timeout=45):
+    def __init__(self, base=None, timeout=45, fb_base=None):
         self.base = (base or os.environ.get("IG_API") or API).rstrip("/")
+        self.fb_base = (fb_base or os.environ.get("FB_API") or FB_API).rstrip("/")
         self.timeout = timeout
+
+    def base_for(self, token):
+        """Meta hands out two kinds of key. One made with Instagram Login begins IG and is used at graph.instagram.com.
+        Any other is a Unified Login key, a business portfolio's system user, and is used at graph.facebook.com."""
+        return self.base if unified(token) is False else self.fb_base
 
     def call(self, method, path, token, params=None, base=None):
         url = (base or self.base) + path
@@ -167,30 +180,50 @@ def same_caption(a, b):
 
 # ---------------------------------------------------------------- one post
 
-def post_one(http, token, ig_id, post, entry, wait=300, every=60, sleep=time.sleep, now=None):
+def account_id(http, token, acct):
+    """The id of the Instagram account named in the queue, if this key may post to it. Raises WRONG if it may not.
+    An Instagram Login key is one account. A Unified Login key covers the accounts its business portfolio assigned."""
+    want, base = acct["instagram"].lower(), http.base_for(token)
+    if not unified(token):
+        me = http.call("GET", "/me", token, {"fields": "user_id,username"})
+        if me.get("username", "").lower() != want:
+            raise ApiError("token belongs to another account, expected @%s" % acct["instagram"], code="WRONG")
+        return me["user_id"]
+    if acct.get("ig_id"):
+        covered = [{"id": str(acct["ig_id"])}]
+    else:
+        covered = http.call("GET", "/me/assigned_instagram_accounts", token, {"fields": "id,username", "limit": "100"}, base=base).get("data", [])
+    for a in covered:
+        name = a.get("username") or http.call("GET", "/%s" % a["id"], token, {"fields": "username"}, base=base).get("username", "")
+        if name.lower() == want:
+            return str(a["id"])
+    raise ApiError("token does not cover the account @%s" % acct["instagram"], code="WRONG")
+
+
+def post_one(http, token, ig_id, post, entry, wait=300, every=60, sleep=time.sleep, now=None, base=None):
     """Move one film as far as it will go, writing each step into `entry` as it happens, so a container made
     before a failure is not lost. Returns the entry. Raises ApiError on a refusal."""
     now = now or dt.datetime.now(dt.timezone.utc)
     stamp = now.isoformat(timespec="seconds")
     if not entry.get("container"):
         # the ledger may have been lost after a post went out: ask the account before posting again
-        recent = http.call("GET", "/%s/media" % ig_id, token, {"fields": "id,caption,permalink,timestamp", "limit": "12"})
+        recent = http.call("GET", "/%s/media" % ig_id, token, {"fields": "id,caption,permalink,timestamp", "limit": "12"}, base=base)
         for m in recent.get("data", []):
             if same_caption(m.get("caption"), post["caption"]):
                 entry.update(state="published", media=m["id"], link=m.get("permalink", ""), at=stamp, note="found on the account")
                 return entry
         made = http.call("POST", "/%s/media" % ig_id, token, {
             "media_type": "REELS", "video_url": post["video_url"], "caption": post["caption"],
-            "share_to_feed": "true", "is_ai_generated": "true" if post.get("ai", True) else "false"})
+            "share_to_feed": "true", "is_ai_generated": "true" if post.get("ai", True) else "false"}, base=base)
         entry.update(state="processing", container=made["id"], started=stamp)
     waited = 0
     while True:
-        status = http.call("GET", "/%s" % entry["container"], token, {"fields": "status_code"}).get("status_code")
+        status = http.call("GET", "/%s" % entry["container"], token, {"fields": "status_code"}, base=base).get("status_code")
         if status == "FINISHED":
-            done = http.call("POST", "/%s/media_publish" % ig_id, token, {"creation_id": entry["container"]})
+            done = http.call("POST", "/%s/media_publish" % ig_id, token, {"creation_id": entry["container"]}, base=base)
             entry.update(state="published", media=done["id"], at=stamp)
             try:
-                entry["link"] = http.call("GET", "/%s" % done["id"], token, {"fields": "permalink"}).get("permalink", "")
+                entry["link"] = http.call("GET", "/%s" % done["id"], token, {"fields": "permalink"}, base=base).get("permalink", "")
             except ApiError:
                 entry["link"] = ""      # the post is out; the link can be read later
             return entry
@@ -235,10 +268,7 @@ def sweep(q, ledger, env, http, now=None, save=lambda: None, log=print, wait=300
             log("NO TOKEN %s" % brand)
             continue
         try:
-            me = http.call("GET", "/me", token, {"fields": "user_id,username"})
-            if me.get("username", "").lower() != acct["instagram"].lower():
-                raise ApiError("token belongs to another account, expected @%s" % acct["instagram"], code="WRONG")
-            post_one(http, token, me["user_id"], post, entry, wait, every, sleep, now)
+            post_one(http, token, account_id(http, token, acct), post, entry, wait, every, sleep, now, base=http.base_for(token))
             ledger["accounts"][brand] = {"state": "ok", "at": stamp}
             log("%s %s %s" % (entry["state"].upper(), post["id"], entry.get("link", "")))
         except ApiError as e:
@@ -281,6 +311,9 @@ def refresh(q, env, http, write, log=print):
         name = q["accounts"][brand]["secret"]
         token = env.get(name)
         if not token:
+            continue
+        if unified(token):          # a portfolio's system-user key is renewed by nobody: it lasts until it is revoked
+            log("%s is a portfolio key and needs no renewal" % name)
             continue
         try:
             new = http.call("GET", "", token, {"grant_type": "ig_refresh_token", "access_token": token}, base=os.environ.get("IG_REFRESH") or REFRESH)
