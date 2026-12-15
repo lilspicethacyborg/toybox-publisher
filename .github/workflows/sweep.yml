@@ -1,21 +1,52 @@
 name: sweep
+# GitHub starts scheduled runs late or not at all: in its first 33 hours this ran once. So one run keeps watch
+# for five and a half hours, looking every ten minutes, and starts the next run itself as it ends. The schedule
+# below only starts the chain again if it ever stops. A new queue.json starts a run at once.
 on:
   schedule:
-    - cron: '7 * * * *'      # every hour; late runs are caught by the next one
+    - cron: '7 * * * *'
+    - cron: '37 * * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['queue.json']
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: sweep
   cancel-in-progress: false
 jobs:
   sweep:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-      - name: Post what is due
-        run: python3 -u publish.py sweep
+      - name: Read the numbers, then post what is due, looking every ten minutes
+        run: |
+          git config user.name toybox-publisher
+          git config user.email toybox-publisher@users.noreply.github.com
+          python3 -u publish.py stats || true
+          python3 publish.py calendar || true
+          if [ -f stats.json ]; then git add stats.json; fi
+          if [ -f calendar.html ]; then git add calendar.html; fi
+          git diff --cached --quiet || git commit -q -m 'numbers'
+          stop=$(( $(date +%s) + 19800 ))
+          red=0
+          while [ "$(date +%s)" -lt "$stop" ]; do
+            git pull -q --rebase || true
+            python3 -u publish.py sweep || red=1
+            if [ -f ledger.json ]; then git add ledger.json; fi
+            if ! git diff --cached --quiet; then
+              python3 publish.py calendar
+              git add calendar.html
+              git commit -q -m 'ledger'
+            fi
+            git pull -q --rebase || true
+            git push -q || true
+            sleep 600
+          done
+          exit $red
         env:
           IG_TOKEN_DEAD_SIMPLE: ${{ secrets.IG_TOKEN_DEAD_SIMPLE }}
           IG_TOKEN_DO_NOT_ANSWER: ${{ secrets.IG_TOKEN_DO_NOT_ANSWER }}
@@ -37,14 +68,8 @@ jobs:
           YT_TOKEN_SMALL_CHANGE: ${{ secrets.YT_TOKEN_SMALL_CHANGE }}
           YT_TOKEN_THE_LONG_WAY_DOWN: ${{ secrets.YT_TOKEN_THE_LONG_WAY_DOWN }}
           YT_TOKEN_WORD_HOARD: ${{ secrets.YT_TOKEN_WORD_HOARD }}
-      - name: Save the ledger and redraw the calendar
+      - name: Start the next run
         if: always()
-        run: |
-          git config user.name toybox-publisher
-          git config user.email toybox-publisher@users.noreply.github.com
-          if [ -f ledger.json ]; then git add ledger.json; fi
-          if ! git diff --cached --quiet; then
-            python3 publish.py calendar
-            git add calendar.html
-            git commit -m 'ledger' && git pull --rebase && git push
-          fi
+        run: gh workflow run sweep.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
