@@ -1,5 +1,5 @@
 {
- "at": "2026-12-16T23:49:40+00:00",
+ "at": "2026-12-17T05:20:19+00:00",
  "days": [
   {
    "date": "2026-12-14",
@@ -33,6 +33,21 @@
   },
   {
    "date": "2026-12-16",
+   "instagram": {
+    "comments": 0,
+    "likes": 0,
+    "posts": 0,
+    "views": 0
+   },
+   "youtube": {
+    "comments": 0,
+    "likes": 0,
+    "posts": 0,
+    "views": 0
+   }
+  },
+  {
+   "date": "2026-12-17",
    "instagram": {
     "comments": 0,
     "likes": 0,
