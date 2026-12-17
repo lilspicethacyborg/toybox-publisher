@@ -18,6 +18,21 @@ LABEL = {"out": "posted", "go": "queued", "ask": "waiting for your yes", "work":
 
 # ---------------------------------------------------------------- numbers
 
+
+SHARED_KEY = "IG_TOKEN"     # one Unified Login key for the whole business portfolio, saved once
+
+
+def token_for(acct, env):
+    """The Instagram key for one account: its own secret if it has one, otherwise the one shared portfolio key.
+    The shared key is used only if it is a Unified Login key (an Instagram Login key covers a single account), and the
+    publisher still checks that it covers the account named in the queue before anything is sent."""
+    own = env.get(acct.get("secret", "")) if acct.get("secret") else None
+    if own:
+        return own
+    shared = env.get(SHARED_KEY)
+    return shared if shared and not str(shared).startswith("IG") else None
+
+
 def instagram_numbers(q, ledger, env, http, log=print):
     """{post id: {likes, comments, and views, reach, shares, saved where the token is allowed insights}}."""
     out, by_brand = {}, {}
@@ -25,7 +40,7 @@ def instagram_numbers(q, ledger, env, http, log=print):
         if e.get("state") == "published" and e.get("media"):
             by_brand.setdefault(e.get("brand"), []).append((pid, e["media"]))
     for brand, items in sorted(by_brand.items()):
-        token = env.get(q["accounts"].get(brand, {}).get("secret", ""))
+        token = token_for(q["accounts"].get(brand, {}), env)
         if not token:
             continue
         insights = True

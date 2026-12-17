@@ -1,0 +1,39 @@
+name: Check the keys
+# Says, for every account, whether it has an Instagram key and whether that key covers it, and whether its
+# YouTube channel is connected. Posts nothing and changes nothing. Run it after pasting a key.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  keys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check every account's key
+        run: python3 -u publish.py keys
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_TOKEN_DEAD_SIMPLE: ${{ secrets.IG_TOKEN_DEAD_SIMPLE }}
+          IG_TOKEN_DO_NOT_ANSWER: ${{ secrets.IG_TOKEN_DO_NOT_ANSWER }}
+          IG_TOKEN_HERO_COMPLAINTS: ${{ secrets.IG_TOKEN_HERO_COMPLAINTS }}
+          IG_TOKEN_LIL_SPICE_GAMING: ${{ secrets.IG_TOKEN_LIL_SPICE_GAMING }}
+          IG_TOKEN_LOST_LIGHTS: ${{ secrets.IG_TOKEN_LOST_LIGHTS }}
+          IG_TOKEN_PEOPLE_DID_THAT: ${{ secrets.IG_TOKEN_PEOPLE_DID_THAT }}
+          IG_TOKEN_ROLL_FOR_IT: ${{ secrets.IG_TOKEN_ROLL_FOR_IT }}
+          IG_TOKEN_SMALL_CHANGE: ${{ secrets.IG_TOKEN_SMALL_CHANGE }}
+          IG_TOKEN_THE_LONG_WAY_DOWN: ${{ secrets.IG_TOKEN_THE_LONG_WAY_DOWN }}
+          IG_TOKEN_WORD_HOARD: ${{ secrets.IG_TOKEN_WORD_HOARD }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_TOKEN_DEAD_SIMPLE: ${{ secrets.YT_TOKEN_DEAD_SIMPLE }}
+          YT_TOKEN_DO_NOT_ANSWER: ${{ secrets.YT_TOKEN_DO_NOT_ANSWER }}
+          YT_TOKEN_HERO_COMPLAINTS: ${{ secrets.YT_TOKEN_HERO_COMPLAINTS }}
+          YT_TOKEN_LIL_SPICE_GAMING: ${{ secrets.YT_TOKEN_LIL_SPICE_GAMING }}
+          YT_TOKEN_LOST_LIGHTS: ${{ secrets.YT_TOKEN_LOST_LIGHTS }}
+          YT_TOKEN_PEOPLE_DID_THAT: ${{ secrets.YT_TOKEN_PEOPLE_DID_THAT }}
+          YT_TOKEN_ROLL_FOR_IT: ${{ secrets.YT_TOKEN_ROLL_FOR_IT }}
+          YT_TOKEN_SMALL_CHANGE: ${{ secrets.YT_TOKEN_SMALL_CHANGE }}
+          YT_TOKEN_THE_LONG_WAY_DOWN: ${{ secrets.YT_TOKEN_THE_LONG_WAY_DOWN }}
+          YT_TOKEN_WORD_HOARD: ${{ secrets.YT_TOKEN_WORD_HOARD }}

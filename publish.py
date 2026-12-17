@@ -8,6 +8,9 @@
     python3 publish.py connect --brand small-change    # connect that show's YouTube channel with a code
     python3 publish.py stats            # read views, likes and comments into stats.json
     python3 publish.py calendar         # write calendar.html: every show by day, and the numbers
+    python3 publish.py keys             # does every account have a key that covers it? Posts nothing
+    python3 publish.py start --from 2026-12-19     # move every film not yet out so day 1 falls on that date
+    python3 publish.py approve --day 1             # approve films (also --brand, --id, --all); only films that are online
 
 Standard library only. Tokens come from environment variables named in queue.json and are never printed,
 logged or written to a file here. Instagram's API: Instagram Login, graph.instagram.com, v26.0 (checked 7 Dec 2026),
@@ -242,7 +245,7 @@ def sweep(q, ledger, env, http, now=None, save=lambda: None, log=print, wait=300
     """Post what is due. One film per account per run, oldest first. Returns the things a person must look at."""
     now = now or dt.datetime.now(dt.timezone.utc)
     stamp = now.isoformat(timespec="seconds")
-    secrets = [env.get(a.get("secret", "")) for a in q["accounts"].values()]
+    secrets = [env.get(a.get("secret", "")) for a in q["accounts"].values()] + [env.get(report.SHARED_KEY)]
     needs = []
     for brand in sorted(q["accounts"]):
         acct = q["accounts"][brand]
@@ -261,10 +264,10 @@ def sweep(q, ledger, env, http, now=None, save=lambda: None, log=print, wait=300
         save()
         if not fresh:
             continue
-        post, token = fresh[0], env.get(acct["secret"])
+        post, token = fresh[0], report.token_for(acct, env)
         entry = dict(ledger["posts"].get(post["id"], {}), brand=brand)
         if not token:
-            needs.append("%s: no token in %s" % (brand, acct["secret"]))
+            needs.append("%s: no token in %s or %s" % (brand, acct["secret"], report.SHARED_KEY))
             log("NO TOKEN %s" % brand)
             continue
         try:
@@ -338,9 +341,120 @@ def gh_secret(name, value):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+# ---------------------------------------------------------------- getting the queue ready to go
+
+OUT_STATES = ("published", "processing", "locked")
+
+
+def out_already(ledger, pid):
+    """True if this film has gone out, or started to, on either platform. Such a film keeps its date."""
+    for book in ("posts", "youtube"):
+        e = ledger.get(book, {}).get(pid, {})
+        if e.get("state") in OUT_STATES or e.get("container") or e.get("video"):
+            return True
+    return False
+
+
+def start(raw, ledger, first):
+    """Move every film that is not out yet so that its show's day 1 falls on `first` (a date) and day N on
+    first + N - 1, at the same slot. Films already out keep their dates. Returns (moved, kept) counts.
+    A film with no day number keeps its distance from its show's earliest film."""
+    earliest = {}
+    for p in raw["posts"]:
+        d = dt.date.fromisoformat(p["date"])
+        earliest[p["brand"]] = min(earliest.get(p["brand"], d), d)
+    moved = kept = 0
+    for p in raw["posts"]:
+        if out_already(ledger, p["id"]):
+            kept += 1
+            continue
+        if p.get("day"):
+            offset = int(p["day"]) - 1
+        else:
+            offset = (dt.date.fromisoformat(p["date"]) - earliest[p["brand"]]).days
+        new = (first + dt.timedelta(days=offset)).isoformat()
+        if new != p["date"]:
+            p["date"] = new
+            moved += 1
+    raw["started"] = first.isoformat()
+    return moved, kept
+
+
+def film_online(url, opener=None):
+    """True if the film's address answers with a video. Asks for the headers only."""
+    try:
+        req = urllib.request.Request(url, method="HEAD")
+        with (opener or urllib.request.urlopen)(req, timeout=30) as r:
+            kind = r.headers.get("Content-Type", "")
+        return "video" in kind or "octet-stream" in kind
+    except Exception:
+        return False
+
+
+def approve(raw, pick, online=film_online):
+    """Mark the films that `pick(post)` chooses as approved, but only those whose film answers online, so a
+    film that was never uploaded is not approved by mistake. Returns (approved ids, skipped ids)."""
+    done, skipped = [], []
+    for p in raw["posts"]:
+        if not pick(p) or p.get("approved"):
+            continue
+        if online(p["video_url"]):
+            p["approved"] = True
+            done.append(p["id"])
+        else:
+            skipped.append(p["id"])
+    return done, skipped
+
+
+def keys(q, env, http, log=print):
+    """Say, for every account, whether it has an Instagram key and whether that key covers it. Posts nothing.
+    Returns the accounts that are not ready."""
+    secrets = [env.get(a.get("secret", "")) for a in q["accounts"].values()] + [env.get(report.SHARED_KEY)]
+    missing = []
+    for brand in sorted(q["accounts"]):
+        acct = q["accounts"][brand]
+        token = report.token_for(acct, env)
+        yt = (acct.get("youtube") or {}).get("secret")
+        yt_note = "YouTube connected" if yt and env.get(yt) else "YouTube not connected"
+        if not token:
+            missing.append(brand)
+            log("NO KEY      %-18s @%s (%s)" % (brand, acct["instagram"], yt_note))
+            continue
+        try:
+            account_id(http, token, acct)
+            log("READY       %-18s @%s (%s)" % (brand, acct["instagram"], yt_note))
+        except ApiError as e:
+            missing.append(brand)
+            log("NOT COVERED %-18s @%s: %s (%s)" % (brand, acct["instagram"], scrub(e, secrets), yt_note))
+    return missing
+
+
+def save_queue(path, raw):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(raw, f, indent=1, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def picker(day=None, brand=None, ids=None, everything=False):
+    wanted = set(x.strip() for x in (ids or "").split(",") if x.strip())
+    def pick(p):
+        if everything:
+            return True
+        if wanted and p["id"] not in wanted:
+            return False
+        if day and int(p.get("day") or 0) != int(day):
+            return False
+        if brand and p["brand"] != brand:
+            return False
+        return bool(wanted or day or brand)
+    return pick
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("what", choices=["check", "plan", "sweep", "refresh", "connect", "stats", "calendar"])
+    ap.add_argument("what", choices=["check", "plan", "sweep", "refresh", "connect", "stats", "calendar", "keys", "start", "approve"])
     ap.add_argument("--queue", default=os.path.join(HERE, "queue.json"))
     ap.add_argument("--ledger", default=os.path.join(HERE, "ledger.json"))
     ap.add_argument("--stats", default=os.path.join(HERE, "stats.json"))
@@ -348,9 +462,31 @@ def main(argv=None):
     ap.add_argument("--brand", help="for connect: the show whose YouTube channel is being connected")
     ap.add_argument("--days", type=int, default=7)
     ap.add_argument("--online", action="store_true")
+    ap.add_argument("--from", dest="first", help="for start: the date day 1 falls on (default: tomorrow in New York)")
+    ap.add_argument("--day", type=int, help="for approve: every film for this day number")
+    ap.add_argument("--id", dest="ids", help="for approve: film ids, separated by commas")
+    ap.add_argument("--all", action="store_true", help="for approve: every film that is online")
     a = ap.parse_args(argv)
-    q = load_queue(a.queue)
     now = dt.datetime.now(dt.timezone.utc)
+    if a.what in ("start", "approve"):          # these two change queue.json itself, and nothing on any account
+        with open(a.queue, encoding="utf-8") as f:
+            raw = json.load(f)
+        if a.what == "start":
+            zone = ZoneInfo(raw.get("tz") or "America/New_York")
+            first = dt.date.fromisoformat(a.first) if a.first else now.astimezone(zone).date() + dt.timedelta(days=1)
+            moved, kept = start(raw, load_ledger(a.ledger), first)
+            save_queue(a.queue, raw)
+            print("day 1 is now %s: %d films moved, %d already out kept their dates" % (first.isoformat(), moved, kept))
+            return 0
+        done, skipped = approve(raw, picker(a.day, a.brand, a.ids, a.all))
+        save_queue(a.queue, raw)
+        print("approved %d: %s" % (len(done), ", ".join(done) or "none"))
+        if skipped:
+            print("NOT approved, film not online yet: " + ", ".join(skipped))
+        return 0
+    q = load_queue(a.queue)
+    if a.what == "keys":
+        return 1 if keys(q, os.environ, Http()) else 0
     if a.what == "refresh":         # tokens are renewed whatever state the queue is in
         return 1 if refresh(q, os.environ, Http(), gh_secret) else 0
     if a.what == "connect":         # a channel can be connected before YouTube is switched on

@@ -244,7 +244,7 @@ class Posting(StandIn):
     def test_a_missing_token_is_reported_and_nothing_is_tried(self):
         del self.env["IG_TOKEN_SMALL_CHANGE"]
         needs = self.run_sweep(self.queue(("sc-1", "small-change", 1, True)))
-        self.assertEqual((needs, self.ig.calls), (["small-change: no token in IG_TOKEN_SMALL_CHANGE"], []))
+        self.assertEqual((needs, self.ig.calls), (["small-change: no token in IG_TOKEN_SMALL_CHANGE or IG_TOKEN"], []))
 
     def test_the_daily_limit_waits_for_the_next_run_without_a_strike(self):
         self.ig.create_error = (400, 9, "Application request limit reached")

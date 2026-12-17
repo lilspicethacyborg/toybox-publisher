@@ -1,0 +1,49 @@
+name: Start posting
+# Moves every film that is not out yet so day 1 falls on the date given, and approves the films chosen.
+# Only films whose address answers online are approved. Pressing this is the owner's approval of those films.
+# The running sweep picks the new queue up within ten minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      first_day:
+        description: The date day 1 posts, written like 2026-12-19. Leave empty for tomorrow.
+        required: false
+        type: string
+      approve:
+        description: Which films to approve now
+        required: true
+        type: choice
+        default: nothing, only move the dates
+        options:
+          - nothing, only move the dates
+          - day 1 only
+          - every film that is online
+permissions:
+  contents: write
+concurrency:
+  group: start
+  cancel-in-progress: false
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Move day 1, approve, and save the queue
+        run: |
+          git config user.name toybox-publisher
+          git config user.email toybox-publisher@users.noreply.github.com
+          if [ -n "$FIRST_DAY" ]; then python3 publish.py start --from "$FIRST_DAY"; else python3 publish.py start; fi
+          case "$APPROVE" in
+            "day 1 only") python3 publish.py approve --day 1 ;;
+            "every film that is online") python3 publish.py approve --all ;;
+          esac
+          python3 publish.py check
+          python3 publish.py plan --days 3
+          python3 publish.py calendar
+          git add queue.json calendar.html
+          git diff --cached --quiet || git commit -q -m "start: day 1 on ${FIRST_DAY:-tomorrow}, approve: $APPROVE"
+          git pull -q --rebase && git push -q
+        env:
+          FIRST_DAY: ${{ inputs.first_day }}
+          APPROVE: ${{ inputs.approve }}

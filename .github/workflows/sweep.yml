@@ -48,9 +48,11 @@ jobs:
           done
           exit $red
         env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_TOKEN_DEAD_SIMPLE: ${{ secrets.IG_TOKEN_DEAD_SIMPLE }}
           IG_TOKEN_DO_NOT_ANSWER: ${{ secrets.IG_TOKEN_DO_NOT_ANSWER }}
           IG_TOKEN_HERO_COMPLAINTS: ${{ secrets.IG_TOKEN_HERO_COMPLAINTS }}
+          IG_TOKEN_LIL_SPICE_GAMING: ${{ secrets.IG_TOKEN_LIL_SPICE_GAMING }}
           IG_TOKEN_LOST_LIGHTS: ${{ secrets.IG_TOKEN_LOST_LIGHTS }}
           IG_TOKEN_PEOPLE_DID_THAT: ${{ secrets.IG_TOKEN_PEOPLE_DID_THAT }}
           IG_TOKEN_ROLL_FOR_IT: ${{ secrets.IG_TOKEN_ROLL_FOR_IT }}
@@ -62,6 +64,7 @@ jobs:
           YT_TOKEN_DEAD_SIMPLE: ${{ secrets.YT_TOKEN_DEAD_SIMPLE }}
           YT_TOKEN_DO_NOT_ANSWER: ${{ secrets.YT_TOKEN_DO_NOT_ANSWER }}
           YT_TOKEN_HERO_COMPLAINTS: ${{ secrets.YT_TOKEN_HERO_COMPLAINTS }}
+          YT_TOKEN_LIL_SPICE_GAMING: ${{ secrets.YT_TOKEN_LIL_SPICE_GAMING }}
           YT_TOKEN_LOST_LIGHTS: ${{ secrets.YT_TOKEN_LOST_LIGHTS }}
           YT_TOKEN_PEOPLE_DID_THAT: ${{ secrets.YT_TOKEN_PEOPLE_DID_THAT }}
           YT_TOKEN_ROLL_FOR_IT: ${{ secrets.YT_TOKEN_ROLL_FOR_IT }}
