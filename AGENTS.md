@@ -25,9 +25,11 @@ On 13 Dec Blaine said three of the Instagram accounts exist as Creator accounts 
 ## Status
 
 1. **Films.** 31 films are in the queue. Day 1 of all nine story shows is online. The other 22 are only in the Claude
-   chat "Social media video quality" as attachments. Blaine downloads them on the Mac, then
-   `python3 tools/add_films.py ~/Downloads --push` puts them online (it matches by exact size and lists anything
-   missing). Then `python3 publish.py check --online`.
+   chat "Social media video quality" as attachments, and may also be in the Mac's launch folder
+   (`~/.codex/tmp/claude-video-review/launch`, used on 7 Dec). Codex: run
+   `python3 tools/add_films.py ~/.codex/tmp/claude-video-review` first (it searches subfolders, matches each film by
+   its exact size and lists what is missing), then the same with `--push`. Anything still missing, Blaine downloads
+   from that chat into `~/Downloads` and the tool runs again on that folder. Then `python3 publish.py check --online`.
 2. **Dates.** Day 1 is set to 18 Dec 2026 for now. The "Start posting" workflow moves it to the real first day once the
    keys are in, so no slot is missed. A slot more than 20 hours past is never posted late.
 3. **Approval.** No film is approved. Only Blaine approves, by running "Start posting" in the Actions tab and choosing

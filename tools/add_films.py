@@ -4,9 +4,10 @@ https://lilspicethacyborg.github.io/toybox-publisher/<show>/day-NN.mp4
 
     python3 tools/add_films.py ~/Downloads             # look, match, and say what it would do. Changes nothing
     python3 tools/add_films.py ~/Downloads --push      # copy the matches onto the films branch and push it
+    python3 tools/add_films.py ~/.codex/tmp/claude-video-review --push    # the Mac's launch folder, subfolders too
 
 Each film in the queue that is not online yet is listed in FILMS below with the name and exact size of the file
-it was rendered as in the studio chat ("Social media video quality", files made 2 to 9 Dec 2026). A file in the
+it was rendered as in the studio chat. Subfolders are searched too ("Social media video quality", files made 2 to 9 Dec 2026). A file in the
 folder is matched by its exact size first, so a browser's renamed copy ("... (1).mp4") still matches, then by its
 name. Nothing is matched by guess: a film with no match is listed and left alone. Run from the repository.
 Standard library and git only.
@@ -59,7 +60,7 @@ def target(post):
 
 def match(folder, films=FILMS):
     """{queue id: path of the file in `folder`} for every film found, and the list of ids not found."""
-    files = [os.path.join(folder, n) for n in os.listdir(folder) if n.lower().endswith(".mp4")]
+    files = [os.path.join(root, n) for root, _, names in os.walk(folder) for n in names if n.lower().endswith(".mp4")]
     by_size = {}
     for f in files:
         by_size.setdefault(os.path.getsize(f), []).append(f)
